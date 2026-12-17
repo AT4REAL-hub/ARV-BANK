@@ -1,10 +1,10 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { db } from '../db/index.ts';
-import { users } from '../db/schema.ts';
-import { type AdminPermissionProfile } from '../kingdoms.ts';
-import { resolveAdminPermissionsAsync } from '../lib/admin-directory.ts';
+import { adminAuth } from '../lib/firebase-admin';
+import { db } from '../db/index';
+import { users } from '../db/schema';
+import { type AdminPermissionProfile } from '../kingdoms';
+import { resolveAdminPermissionsAsync } from '../lib/admin-directory';
 
 export interface AuthRequest extends Request {
   user?: DecodedIdToken;

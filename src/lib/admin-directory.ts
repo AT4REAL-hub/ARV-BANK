@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
-import { db } from '../db/index.ts';
-import { siteSettings } from '../db/schema.ts';
+import { db } from '../db/index';
+import { siteSettings } from '../db/schema';
 import {
   GLOBAL_ADMIN_EMAILS,
   isValidKingdomId,
@@ -8,8 +8,8 @@ import {
   MAIN_HERO_ADMIN_EMAIL,
   type AdminPermissionProfile,
   type KingdomId,
-} from '../kingdoms.ts';
-import type { ManagedAdminRecord } from '../types.ts';
+} from '../kingdoms';
+import type { ManagedAdminRecord } from '../types';
 
 export const MANAGED_ADMINS_SETTINGS_KEY = 'managedAdmins';
 
