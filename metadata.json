@@ -1,0 +1,8 @@
+{
+  "name": "ELIT BANK | منصة البنوك الملكية",
+  "description": "منصة البنوك المركزية الخاصة بمملكة ELITE لإدارة النقابات والأرصدة والرتب وسجل العمليات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

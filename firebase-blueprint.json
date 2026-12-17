@@ -1,0 +1,469 @@
+{
+  "entities": {
+    "Guild": {
+      "title": "Guild",
+      "description": "An independent guild bank inside one of the three ARIVANIA BANK kingdoms (ELITE, YUMIR, SOUTH).",
+      "type": "object",
+      "properties": {
+        "kingdomId": {
+          "type": "string",
+          "enum": ["elite", "yumir", "south"],
+          "description": "Kingdom identifier (defaults to 'elite' for legacy documents)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Guild name"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional short guild description"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 65000,
+          "description": "Optional compressed image data URL"
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Cached count of guild members"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who created the guild"
+        }
+      },
+      "required": ["name", "memberCount", "createdBy"]
+    },
+    "GuildMember": {
+      "title": "GuildMember",
+      "description": "A member inside an independent guild bank.",
+      "type": "object",
+      "properties": {
+        "guildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent guild document ID"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Member display name"
+        },
+        "rankKey": {
+          "type": "string",
+          "enum": [
+            "admiral",
+            "vice_admiral",
+            "marshal",
+            "brigadier",
+            "shichibukai",
+            "lieutenant",
+            "standard_bearer",
+            "banner_bearer",
+            "training_supervisor",
+            "member"
+          ],
+          "description": "Guild rank key"
+        },
+        "rankTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Arabic guild rank title"
+        },
+        "rankOrder": {
+          "type": "integer",
+          "description": "Hierarchy sort order (0 = Admiral)"
+        },
+        "balance": {
+          "type": "integer",
+          "description": "Signed numeric balance, allowing negative overdraft balances (0 when isInfinite is true)"
+        },
+        "isInfinite": {
+          "type": "boolean",
+          "description": "True only for Admiral"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional notes"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 65000,
+          "description": "Optional compressed avatar data URL"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": [
+        "guildId",
+        "name",
+        "rankKey",
+        "rankTitle",
+        "rankOrder",
+        "balance",
+        "isInfinite",
+        "createdBy"
+      ]
+    },
+    "RoyalMember": {
+      "title": "RoyalMember",
+      "description": "Imperial Supreme Rank member (1..3, shared across all kingdoms) or Kingdom Supreme Rank member (4..16, scoped to a specific kingdom).",
+      "type": "object",
+      "properties": {
+        "kingdomId": {
+          "type": "string",
+          "enum": ["elite", "yumir", "south"],
+          "description": "Kingdom ID for Supreme Ranks (4..16); omitted for Imperial Supreme Ranks (1..3)"
+        },
+        "rankOrder": {
+          "type": "integer",
+          "description": "Supreme royal rank order 1..16"
+        },
+        "rankTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Arabic supreme royal rank title"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Registered member display name"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional royal member notes"
+        },
+        "isInfinite": {
+          "type": "boolean",
+          "description": "Always true"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 65000,
+          "description": "Optional compressed avatar data URL"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": [
+        "rankOrder",
+        "rankTitle",
+        "displayName",
+        "isInfinite",
+        "createdBy"
+      ]
+    },
+    "AdminSecurityConfig": {
+      "title": "AdminSecurityConfig",
+      "description": "Admin-only security vault configuration persisted in Firestore.",
+      "type": "object",
+      "properties": {
+        "vaultLockEnabled": {
+          "type": "boolean",
+          "description": "Whether secondary bank vault passcode is active"
+        },
+        "vaultPasswordHash": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Salted PBKDF2/SHA-256 hash of optional secondary vault passcode"
+        },
+        "managerTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Bank manager display title"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": ["vaultLockEnabled", "vaultPasswordHash", "managerTitle", "updatedBy"]
+    },
+    "SiteImageSettings": {
+      "title": "SiteImageSettings",
+      "description": "Homepage avatar and kingdom card images managed exclusively by bankadmin4real@gmail.com.",
+      "type": "object",
+      "properties": {
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 65000,
+          "description": "Compressed image data URL or empty string for default"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": ["imageUrl", "updatedBy"]
+    },
+    "BankSupervisorsSettings": {
+      "title": "BankSupervisorsSettings",
+      "description": "Kingdom bank supervisor names (ELITE, YUMIR, SOUTH) managed exclusively by bankadmin4real@gmail.com.",
+      "type": "object",
+      "properties": {
+        "elite": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Supervisor name for ELITE bank"
+        },
+        "yumir": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Supervisor name for YUMIR bank"
+        },
+        "south": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Supervisor name for SOUTH bank"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Main hero admin UID"
+        }
+      },
+      "required": ["elite", "yumir", "south", "updatedBy"]
+    },
+    "FreezeModeSettings": {
+      "title": "FreezeModeSettings",
+      "description": "Global bank freeze mode flag writable exclusively by Global Super Admins (bankadmin4real@gmail.com and ywsfaldwsh20@gmail.com).",
+      "type": "object",
+      "properties": {
+        "frozen": {
+          "type": "boolean",
+          "description": "When true, blocks all edits, financial actions, and non-global logins across the bank"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Global Admin UID"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Global Admin email who toggled freeze mode"
+        }
+      },
+      "required": ["frozen", "updatedBy", "updatedByEmail"]
+    },
+    "KingdomSettings": {
+      "title": "KingdomSettings",
+      "description": "Customizable kingdom display names and descriptions managed exclusively by Global Super Admins (ywsfaldwsh20@gmail.com and bankadmin4real@gmail.com).",
+      "type": "object",
+      "properties": {
+        "nameAr": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Arabic kingdom display name"
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "English kingdom display name"
+        },
+        "taglineAr": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Arabic kingdom description"
+        },
+        "taglineEn": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "English kingdom description"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Global Admin UID"
+        }
+      },
+      "required": ["nameAr", "nameEn", "taglineAr", "taglineEn", "updatedBy"]
+    },
+    "GuildSubAdminSecret": {
+      "title": "GuildSubAdminSecret",
+      "description": "Admin-only record storing the 4-digit sub-admin passcode per guild.",
+      "type": "object",
+      "properties": {
+        "kingdomId": {
+          "type": "string",
+          "enum": ["elite", "yumir", "south"],
+          "description": "Parent kingdom ID"
+        },
+        "guildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target guild document ID"
+        },
+        "guildName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Guild name"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "4-digit sub-admin passcode"
+        },
+        "passcodeHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hash of passcode"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether passcode is enabled"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": ["guildId", "guildName", "code", "passcodeHash", "active", "updatedBy"]
+    },
+    "GuildPasscode": {
+      "title": "GuildPasscode",
+      "description": "Passcode hash lookup record mapping a 4-digit code hash to a single guild.",
+      "type": "object",
+      "properties": {
+        "guildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target guild document ID"
+        },
+        "guildName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Guild name"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether passcode is active"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID"
+        }
+      },
+      "required": ["guildId", "guildName", "active", "updatedBy"]
+    },
+    "SubAdminVerifyProof": {
+      "title": "SubAdminVerifyProof",
+      "description": "Single fixed-ID overwrite document per guild proving a sub-admin batch mutation was authorized by a valid active guild passcode.",
+      "type": "object",
+      "properties": {
+        "guildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target guild document ID"
+        },
+        "passcodeHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hash of sub-admin passcode"
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp verifying atomic batch execution"
+        }
+      },
+      "required": ["guildId", "passcodeHash", "verifiedAt"]
+    }
+  },
+  "firestore": {
+    "/guilds/{guildId}": {
+      "schema": { "$ref": "#/entities/Guild" },
+      "description": "Independent guilds across ELITE, YUMIR, and SOUTH kingdoms"
+    },
+    "/guilds/{guildId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GuildMember" },
+      "description": "Members belonging to a specific guild"
+    },
+    "/guilds/{guildId}/subAdminVerify/{docId}": {
+      "schema": { "$ref": "#/entities/SubAdminVerifyProof" },
+      "description": "Single-document atomic batch proof for sub-admin writes"
+    },
+    "/guildSubAdminSecrets/{guildId}": {
+      "schema": { "$ref": "#/entities/GuildSubAdminSecret" },
+      "description": "Admin-only 4-digit passcode store per guild"
+    },
+    "/guildPasscodes/{codeHash}": {
+      "schema": { "$ref": "#/entities/GuildPasscode" },
+      "description": "Hash lookup index for sub-admin 4-digit codes"
+    },
+    "/royalMembers/{royalMemberId}": {
+      "schema": { "$ref": "#/entities/RoyalMember" },
+      "description": "Imperial Supreme Ranks (1..3, all kingdoms) and Kingdom Supreme Ranks (4..16, per kingdom)"
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteImageSettings" },
+      "description": "Main ARIVANIA BANK landing avatar & kingdom card images"
+    },
+    "/siteSettings/bankSupervisors": {
+      "schema": { "$ref": "#/entities/BankSupervisorsSettings" },
+      "description": "Kingdom bank supervisor names (ELITE, YUMIR, SOUTH) writable only by bankadmin4real@gmail.com"
+    },
+    "/siteSettings/freezeMode": {
+      "schema": { "$ref": "#/entities/FreezeModeSettings" },
+      "description": "Global freeze mode toggle writable only by Global Super Admins"
+    },
+    "/kingdomSettings/{kingdomId}": {
+      "schema": { "$ref": "#/entities/KingdomSettings" },
+      "description": "Customizable names and descriptions for ELITE, YUMIR, and SOUTH kingdoms"
+    },
+    "/adminConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdminSecurityConfig" },
+      "description": "Admin-only security configuration"
+    }
+  }
+}

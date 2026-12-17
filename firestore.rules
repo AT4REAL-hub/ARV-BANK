@@ -1,0 +1,514 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPasscodeHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidKingdomId(k) {
+      return k in ['elite', 'yumir', 'south'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmail() {
+      return (isVerifiedUser() && request.auth.token.email is string)
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    // Global Super Admins: full access to ALL kingdoms (ELITE, YUMIR, SOUTH)
+    function isGlobalAdmin() {
+      return userEmail() in [
+        'bankadmin4real@gmail.com',
+        'ywsfaldwsh20@gmail.com',
+        'm962hj@gmail.com'
+      ];
+    }
+
+    // Exclusive permission for changing the main ARIVANIA BANK homepage avatar & supervisors
+    function isMainHeroAdmin() {
+      return userEmail() == 'bankadmin4real@gmail.com';
+    }
+
+    // Kingdom-scoped admins: strictly isolated to their own kingdom
+    function adminKingdom() {
+      return userEmail() == 'ekeowoqpjwvd283928@gmail.com' ? 'elite'
+        : userEmail() == 'mohamedlagbouri5@gmail.com' ? 'yumir'
+        : '';
+    }
+
+    function isAnyAdmin() {
+      return isGlobalAdmin() || adminKingdom() != '';
+    }
+
+    function docKingdom(data) {
+      return ('kingdomId' in data && data.kingdomId is string) ? data.kingdomId : 'elite';
+    }
+
+    function canManageKingdom(k) {
+      return isGlobalAdmin() || (adminKingdom() != '' && adminKingdom() == k);
+    }
+
+    function canManageGuild(guildId) {
+      return isGlobalAdmin() || (
+        adminKingdom() != '' &&
+        exists(/databases/$(database)/documents/guilds/$(guildId)) &&
+        docKingdom(get(/databases/$(database)/documents/guilds/$(guildId)).data) == adminKingdom()
+      );
+    }
+
+    function isBankFrozen() {
+      return exists(/databases/$(database)/documents/siteSettings/freezeMode)
+        && get(/databases/$(database)/documents/siteSettings/freezeMode).data.frozen == true;
+    }
+
+    // ---------------- Validation Blueprints ----------------
+
+    function isValidGuild(data) {
+      return data.keys().hasAll(['name', 'memberCount', 'createdBy'])
+        && data.keys().hasOnly(['kingdomId', 'name', 'description', 'imageUrl', 'memberCount', 'createdAt', 'updatedAt', 'createdBy'])
+        && (!('kingdomId' in data) || isValidKingdomId(data.kingdomId))
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 100000
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidGuildRank(rankKey, rankOrder, isInfinite) {
+      return (rankKey == 'admiral' && rankOrder == 0 && isInfinite == true)
+        || (rankKey == 'vice_admiral' && rankOrder == 1 && isInfinite == false)
+        || (rankKey == 'marshal' && rankOrder == 2 && isInfinite == false)
+        || (rankKey == 'brigadier' && rankOrder == 3 && isInfinite == false)
+        || (rankKey == 'shichibukai' && rankOrder == 4 && isInfinite == false)
+        || (rankKey == 'lieutenant' && rankOrder == 5 && isInfinite == false)
+        || (rankKey == 'standard_bearer' && rankOrder == 6 && isInfinite == false)
+        || (rankKey == 'banner_bearer' && rankOrder == 7 && isInfinite == false)
+        || (rankKey == 'training_supervisor' && rankOrder == 8 && isInfinite == false)
+        || (rankKey == 'member' && rankOrder == 9 && isInfinite == false);
+    }
+
+    function isValidGuildMember(data, guildId) {
+      return data.keys().hasAll([
+          'guildId', 'name', 'rankKey', 'rankTitle', 'rankOrder',
+          'balance', 'isInfinite', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'guildId', 'name', 'rankKey', 'rankTitle', 'rankOrder',
+          'balance', 'isInfinite', 'notes', 'imageUrl', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && isValidId(data.guildId) && data.guildId == guildId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.rankKey is string && data.rankKey.size() >= 2 && data.rankKey.size() <= 40
+        && data.rankTitle is string && data.rankTitle.size() >= 2 && data.rankTitle.size() <= 60
+        && data.rankOrder is int && data.rankOrder >= 0 && data.rankOrder <= 9
+        && data.isInfinite is bool
+        && isValidGuildRank(data.rankKey, data.rankOrder, data.isInfinite)
+        && data.balance is int && data.balance >= -9000000000000 && data.balance <= 9000000000000
+        && (!data.isInfinite || data.balance == 0)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidRoyalMember(data) {
+      return data.keys().hasAll([
+          'rankOrder', 'rankTitle', 'displayName', 'isInfinite', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'kingdomId', 'rankOrder', 'rankTitle', 'displayName', 'notes',
+          'isInfinite', 'imageUrl', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && (!('kingdomId' in data) || isValidKingdomId(data.kingdomId))
+        && data.rankOrder is int && data.rankOrder >= 1 && data.rankOrder <= 16
+        && data.rankTitle is string && data.rankTitle.size() >= 2 && data.rankTitle.size() <= 100
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.isInfinite == true
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && (!('createdAt' in data) || data.createdAt is timestamp)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.createdBy);
+    }
+
+    function canManageRoyalPayload(data) {
+      return (data.rankOrder <= 3 && isGlobalAdmin()) ||
+        (data.rankOrder >= 4 && canManageKingdom(docKingdom(data)));
+    }
+
+    function isValidAdminSecurityConfig(data) {
+      return data.keys().hasAll(['vaultLockEnabled', 'vaultPasswordHash', 'managerTitle', 'updatedBy'])
+        && data.keys().hasOnly(['vaultLockEnabled', 'vaultPasswordHash', 'managerTitle', 'updatedAt', 'updatedBy'])
+        && data.vaultLockEnabled is bool
+        && data.vaultPasswordHash is string && data.vaultPasswordHash.size() <= 256
+        && data.managerTitle is string && data.managerTitle.size() >= 2 && data.managerTitle.size() <= 80
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidSiteImageSettings(data) {
+      return data.keys().hasAll(['imageUrl', 'updatedBy'])
+        && data.keys().hasOnly(['imageUrl', 'updatedAt', 'updatedBy'])
+        && data.imageUrl is string && data.imageUrl.size() <= 65000
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidBankSupervisorsSettings(data) {
+      return data.keys().hasAll(['elite', 'yumir', 'south', 'updatedBy'])
+        && data.keys().hasOnly(['elite', 'yumir', 'south', 'updatedAt', 'updatedBy'])
+        && data.elite is string && data.elite.size() <= 80
+        && data.yumir is string && data.yumir.size() <= 80
+        && data.south is string && data.south.size() <= 80
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidKingdomLawsSettings(data) {
+      return data.keys().hasAll(['content', 'updatedBy'])
+        && data.keys().hasOnly(['content', 'updatedAt', 'updatedBy'])
+        && data.content is string && data.content.size() <= 900000
+        && (!('updatedAt' in data) || data.updatedAt is timestamp || data.updatedAt is string)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidFreezeModeSettings(data) {
+      return data.keys().hasAll(['frozen', 'updatedBy', 'updatedByEmail'])
+        && data.keys().hasOnly(['frozen', 'updatedAt', 'updatedBy', 'updatedByEmail'])
+        && data.frozen is bool
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy)
+        && data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 160;
+    }
+
+    function isValidKingdomSettings(data) {
+      return data.keys().hasAll(['nameAr', 'nameEn', 'taglineAr', 'taglineEn', 'updatedBy'])
+        && data.keys().hasOnly(['nameAr', 'nameEn', 'taglineAr', 'taglineEn', 'updatedAt', 'updatedBy'])
+        && data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 80
+        && data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 80
+        && data.taglineAr is string && data.taglineAr.size() <= 300
+        && data.taglineEn is string && data.taglineEn.size() <= 300
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidGuildSubAdminSecret(data, guildId) {
+      return data.keys().hasAll(['guildId', 'guildName', 'code', 'passcodeHash', 'active', 'updatedBy'])
+        && data.keys().hasOnly(['kingdomId', 'guildId', 'guildName', 'code', 'passcodeHash', 'active', 'updatedAt', 'updatedBy'])
+        && (!('kingdomId' in data) || isValidKingdomId(data.kingdomId))
+        && isValidId(data.guildId) && data.guildId == guildId
+        && data.guildName is string && data.guildName.size() >= 2 && data.guildName.size() <= 80
+        && data.code is string && data.code.size() == 4 && data.code.matches('^[0-9]{4}$')
+        && isValidPasscodeHash(data.passcodeHash)
+        && data.active is bool
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidGuildPasscode(data) {
+      return data.keys().hasAll(['guildId', 'guildName', 'active', 'updatedBy'])
+        && data.keys().hasOnly(['guildId', 'guildName', 'active', 'updatedAt', 'updatedBy'])
+        && isValidId(data.guildId)
+        && data.guildName is string && data.guildName.size() >= 2 && data.guildName.size() <= 80
+        && data.active is bool
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidSubAdminProof(data, guildId) {
+      return data.keys().hasAll(['guildId', 'passcodeHash', 'verifiedAt'])
+        && data.keys().hasOnly(['guildId', 'passcodeHash', 'verifiedAt'])
+        && isValidId(data.guildId) && data.guildId == guildId
+        && isValidPasscodeHash(data.passcodeHash)
+        && data.verifiedAt is timestamp;
+    }
+
+    function verifySubAdminProof(guildId) {
+      let proof = getAfter(/databases/$(database)/documents/guilds/$(guildId)/subAdminVerify/latest).data;
+      let reg = get(/databases/$(database)/documents/guildPasscodes/$(proof.passcodeHash)).data;
+      return isValidSubAdminProof(proof, guildId)
+        && proof.verifiedAt == request.time
+        && reg.guildId == guildId
+        && reg.active == true;
+    }
+
+    // ---------------- Collection Rules ----------------
+
+    // Public showcase of guilds across kingdoms; writes strictly blocked during Freeze Mode
+    match /guilds/{guildId} {
+      allow get: if isValidId(guildId);
+      allow list: if true;
+
+      allow create: if !isBankFrozen()
+        && isValidId(guildId)
+        && isValidGuild(incoming())
+        && !('createdAt' in incoming())
+        && !('updatedAt' in incoming())
+        && (!('imageUrl' in incoming()) || incoming().imageUrl.size() <= 65000)
+        && canManageKingdom(docKingdom(incoming()))
+        && incoming().createdBy == request.auth.uid
+        && incoming().memberCount == 0;
+
+      allow update: if !isBankFrozen()
+        && isValidId(guildId)
+        && isValidGuild(incoming())
+        && docKingdom(incoming()) == docKingdom(existing())
+        && incoming().createdBy == existing().createdBy
+        && (!('createdAt' in incoming()) || ('createdAt' in existing() && incoming().createdAt == existing().createdAt))
+        && (!('updatedAt' in incoming()) || ('updatedAt' in existing() && incoming().updatedAt == existing().updatedAt))
+        && (!('imageUrl' in incoming()) || incoming().imageUrl == existing().get('imageUrl', '') || incoming().imageUrl.size() <= 65000)
+        && (
+          (canManageKingdom(docKingdom(existing())) && (
+            // Action: Edit Guild Details
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'imageUrl', 'updatedAt']) ||
+            // Action: Sync Guild Member Count
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount'])
+          )) ||
+          (verifySubAdminProof(guildId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount'])
+          )
+        );
+
+      allow delete: if !isBankFrozen() && isValidId(guildId) && canManageKingdom(docKingdom(existing()));
+
+      // Guild Members Subcollection (Public read-only; writes blocked during Freeze Mode)
+      match /members/{memberId} {
+        allow get: if isValidId(guildId) && isValidId(memberId);
+        allow list: if isValidId(guildId);
+
+        allow create: if !isBankFrozen()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && isValidGuildMember(incoming(), guildId)
+          && !('createdAt' in incoming())
+          && !('updatedAt' in incoming())
+          && (!('imageUrl' in incoming()) || incoming().imageUrl.size() <= 65000)
+          && exists(/databases/$(database)/documents/guilds/$(guildId))
+          && (
+            (canManageGuild(guildId) && incoming().createdBy == request.auth.uid) ||
+            (verifySubAdminProof(guildId) && incoming().createdBy == ('subadmin_' + guildId))
+          );
+
+        allow update: if !isBankFrozen()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && isValidGuildMember(incoming(), guildId)
+          && incoming().guildId == existing().guildId
+          && incoming().createdBy == existing().createdBy
+          && (!('createdAt' in incoming()) || ('createdAt' in existing() && incoming().createdAt == existing().createdAt))
+          && (!('updatedAt' in incoming()) || ('updatedAt' in existing() && incoming().updatedAt == existing().updatedAt))
+          && (!('imageUrl' in incoming()) || incoming().imageUrl == existing().get('imageUrl', '') || incoming().imageUrl.size() <= 65000)
+          && (
+            // Action: Edit Member Profile / Rank
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'rankKey', 'rankTitle', 'rankOrder', 'balance', 'isInfinite', 'notes', 'imageUrl', 'updatedAt'
+            ]) ||
+            // Action: Adjust Member Balance
+            incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt'])
+          )
+          && (canManageGuild(guildId) || verifySubAdminProof(guildId));
+
+        allow delete: if !isBankFrozen()
+          && isValidId(guildId)
+          && isValidId(memberId)
+          && (canManageGuild(guildId) || verifySubAdminProof(guildId));
+      }
+
+      // Legacy Transactions Subcollection (Disabled for new writes/reads; cleanup allowed ONLY on guild delete)
+      match /transactions/{transactionId} {
+        allow get, create, update: if false;
+        allow list: if !isBankFrozen() && isValidId(guildId) && canManageGuild(guildId);
+        allow delete: if !isBankFrozen() && isValidId(guildId) && isValidId(transactionId) && canManageGuild(guildId);
+      }
+
+      // Single fixed-ID atomic verification gate for sub-admin batch writes (Blocked during Freeze Mode)
+      match /subAdminVerify/{docId} {
+        allow get, list: if !isBankFrozen() && isValidId(guildId) && canManageGuild(guildId);
+        allow create, update: if !isBankFrozen()
+          && docId == 'latest'
+          && isValidId(guildId)
+          && isValidSubAdminProof(incoming(), guildId)
+          && incoming().verifiedAt == request.time
+          && exists(/databases/$(database)/documents/guildPasscodes/$(incoming().passcodeHash))
+          && get(/databases/$(database)/documents/guildPasscodes/$(incoming().passcodeHash)).data.guildId == guildId
+          && get(/databases/$(database)/documents/guildPasscodes/$(incoming().passcodeHash)).data.active == true;
+        allow delete: if !isBankFrozen() && isValidId(guildId) && canManageGuild(guildId);
+      }
+    }
+
+    // Sub-Admin 4-digit Passcode Lookup Index (Blocked during Freeze Mode)
+    match /guildPasscodes/{codeHash} {
+      allow get: if !isBankFrozen() && isValidPasscodeHash(codeHash);
+      allow list: if false;
+      allow create: if !isBankFrozen()
+        && isValidPasscodeHash(codeHash)
+        && isValidGuildPasscode(incoming())
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid
+        && canManageGuild(incoming().guildId);
+      allow update: if !isBankFrozen()
+        && isValidPasscodeHash(codeHash)
+        && isValidGuildPasscode(incoming())
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid
+        && canManageGuild(existing().guildId)
+        && canManageGuild(incoming().guildId);
+      allow delete: if !isBankFrozen() && isValidPasscodeHash(codeHash) && canManageGuild(existing().guildId);
+    }
+
+    // Admin 4-digit Code Registry (strictly isolated per kingdom; blocked during Freeze Mode)
+    match /guildSubAdminSecrets/{guildId} {
+      allow get: if !isBankFrozen() && isValidId(guildId) && (isGlobalAdmin() || canManageKingdom(docKingdom(existing())));
+      allow list: if !isBankFrozen() && (isGlobalAdmin() || (adminKingdom() != '' && existing().kingdomId == adminKingdom()));
+      allow create: if !isBankFrozen()
+        && isValidId(guildId)
+        && isValidGuildSubAdminSecret(incoming(), guildId)
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid
+        && canManageKingdom(docKingdom(incoming()))
+        && canManageGuild(guildId);
+      allow update: if !isBankFrozen()
+        && isValidId(guildId)
+        && isValidGuildSubAdminSecret(incoming(), guildId)
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid
+        && canManageKingdom(docKingdom(existing()))
+        && canManageKingdom(docKingdom(incoming()))
+        && canManageGuild(guildId);
+      allow delete: if !isBankFrozen() && isValidId(guildId) && (isGlobalAdmin() || canManageKingdom(docKingdom(existing())));
+    }
+
+    // Royal Ranks (Public read-only; writes blocked during Freeze Mode)
+    match /royalMembers/{royalMemberId} {
+      allow get: if isValidId(royalMemberId);
+      allow list: if true;
+
+      allow create: if !isBankFrozen()
+        && isValidId(royalMemberId)
+        && isValidRoyalMember(incoming())
+        && !('createdAt' in incoming())
+        && !('updatedAt' in incoming())
+        && (!('imageUrl' in incoming()) || incoming().imageUrl.size() <= 65000)
+        && canManageRoyalPayload(incoming())
+        && incoming().createdBy == request.auth.uid;
+
+      allow update: if !isBankFrozen()
+        && isValidId(royalMemberId)
+        && isValidRoyalMember(incoming())
+        && canManageRoyalPayload(existing())
+        && incoming().rankOrder == existing().rankOrder
+        && incoming().rankTitle == existing().rankTitle
+        && docKingdom(incoming()) == docKingdom(existing())
+        && incoming().isInfinite == true
+        && incoming().createdBy == existing().createdBy
+        && (!('createdAt' in incoming()) || ('createdAt' in existing() && incoming().createdAt == existing().createdAt))
+        && (!('updatedAt' in incoming()) || ('updatedAt' in existing() && incoming().updatedAt == existing().updatedAt))
+        && (!('imageUrl' in incoming()) || incoming().imageUrl == existing().get('imageUrl', '') || incoming().imageUrl.size() <= 65000)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'notes', 'imageUrl', 'updatedAt'
+        ]);
+
+      allow delete: if !isBankFrozen() && isValidId(royalMemberId) && canManageRoyalPayload(existing());
+    }
+
+    // Site Visual Branding, Bank Supervisors, Kingdom Laws, and Global Freeze Mode
+    match /siteSettings/{settingId} {
+      allow get: if settingId in ['landing', 'kingdom_elite', 'kingdom_yumir', 'kingdom_south', 'bankSupervisors', 'freezeMode', 'kingdomLaws'];
+      allow list: if false;
+      allow create, update: if (
+        settingId == 'freezeMode'
+          && isGlobalAdmin()
+          && isValidFreezeModeSettings(incoming())
+          && !('updatedAt' in incoming())
+          && incoming().updatedBy == request.auth.uid
+      ) || (
+        !isBankFrozen()
+          && isMainHeroAdmin()
+          && !('updatedAt' in incoming())
+          && incoming().updatedBy == request.auth.uid
+          && (
+            (settingId in ['landing', 'kingdom_elite', 'kingdom_yumir', 'kingdom_south'] && isValidSiteImageSettings(incoming())) ||
+            (settingId == 'bankSupervisors' && isValidBankSupervisorsSettings(incoming())) ||
+            (settingId == 'kingdomLaws' && isValidKingdomLawsSettings(incoming()))
+          )
+      );
+      allow delete: if !isBankFrozen()
+        && settingId in ['landing', 'kingdom_elite', 'kingdom_yumir', 'kingdom_south', 'bankSupervisors', 'kingdomLaws']
+        && isMainHeroAdmin();
+    }
+
+    // Kingdom Name & Description Settings (Public get; writes blocked during Freeze Mode)
+    match /kingdomSettings/{kingdomId} {
+      allow get: if isValidKingdomId(kingdomId);
+      allow list: if false;
+      allow create, update: if !isBankFrozen()
+        && isValidKingdomId(kingdomId)
+        && isGlobalAdmin()
+        && isValidKingdomSettings(incoming())
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid;
+      allow delete: if !isBankFrozen() && isValidKingdomId(kingdomId) && isGlobalAdmin();
+    }
+
+    // Deprecated Admin Profiles (No longer written or read)
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    // Admin Security Vault Configuration
+    // Note: Global Admin security config remains readable during Freeze Mode for Freeze Recovery login (including Vault Lock if enabled)
+    match /adminConfig/{configId} {
+      allow get: if isValidId(configId) && (
+        (configId == 'security' && isGlobalAdmin()) ||
+        (!isBankFrozen() && (
+          (configId == 'security_elite' && canManageKingdom('elite')) ||
+          (configId == 'security_yumir' && canManageKingdom('yumir')) ||
+          (configId == 'security_south' && canManageKingdom('south'))
+        ))
+      );
+      allow list: if false;
+      allow create, update: if !isBankFrozen()
+        && isValidId(configId)
+        && isValidAdminSecurityConfig(incoming())
+        && !('updatedAt' in incoming())
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (configId == 'security' && isGlobalAdmin()) ||
+          (configId == 'security_elite' && canManageKingdom('elite')) ||
+          (configId == 'security_yumir' && canManageKingdom('yumir')) ||
+          (configId == 'security_south' && canManageKingdom('south'))
+        );
+      allow delete: if false;
+    }
+  }
+}
